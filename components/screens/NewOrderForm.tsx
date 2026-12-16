@@ -74,6 +74,8 @@ interface QuotationOption {
   payment_terms: string
   delivery_date: string
   round_off_mode?: string | null
+  discount_type?: string | null
+  discount_value?: string | number | null
   attachment_count?: number
 }
 
@@ -647,6 +649,8 @@ export function NewOrderForm({ amendOrderId }: { amendOrderId?: string } = {}) {
       quotationAmendment: q.amendment,
       quotationDate: toDateInputValue(q.sq_date),
       generatedFromQuotationId: q.id,
+      discountType: q.discount_type === 'fixed' || q.discount_type === 'percentage' ? q.discount_type : '',
+      discountValue: q.discount_type === 'fixed' || q.discount_type === 'percentage' ? String(q.discount_value ?? '') : '',
       lineItems: lines.length > 0 ? lines : prev.lineItems,
       paymentTerms: q.payment_terms || prev.paymentTerms,
       requiredDeliveryDate: toDateInputValue(q.delivery_date) || prev.requiredDeliveryDate,
@@ -800,6 +804,8 @@ export function NewOrderForm({ amendOrderId }: { amendOrderId?: string } = {}) {
       quotationNumber: q.sq_number,
       quotationAmendment: q.amendment,
       quotationDate: toDateInputValue(q.sq_date),
+      discountType: q.discount_type === 'fixed' || q.discount_type === 'percentage' ? q.discount_type : '',
+      discountValue: q.discount_type === 'fixed' || q.discount_type === 'percentage' ? String(q.discount_value ?? '') : '',
       lineItems: lines.length > 0 ? lines : prev.lineItems,
       paymentTerms: q.payment_terms || prev.paymentTerms,
       requiredDeliveryDate: toDateInputValue(q.delivery_date) || prev.requiredDeliveryDate,

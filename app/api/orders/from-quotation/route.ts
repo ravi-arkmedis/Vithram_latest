@@ -56,6 +56,8 @@ export async function GET(request: NextRequest) {
       payment_terms: (q.payment_terms_footer ?? q.payment_terms) ?? '',
       delivery_date: q.delivery_date ?? '',
       round_off_mode: q.round_off_mode ?? null,
+      discount_type: q.discount_type ?? null,
+      discount_value: q.discount_value ?? null,
       attachment_count: Array.isArray(q.attachments) ? q.attachments.length : 0,
     },
     customerName: String(q.buyer_name ?? ''),

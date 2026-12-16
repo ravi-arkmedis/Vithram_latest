@@ -23,7 +23,6 @@ export function OcDocumentSheet({ order }: { order: OcOrder }) {
     <div className="border border-slate-300 text-slate-900 text-sm bg-white">
       <div className="bg-slate-100 border-b border-slate-300 px-4 py-2 flex items-center justify-between">
         <span className="text-xs font-bold text-slate-700">ORDER CONFIRMATION DETAILS</span>
-        <span className="text-xs font-semibold text-slate-500">Main Stock Store</span>
       </div>
 
       <div className="p-4 space-y-4">
