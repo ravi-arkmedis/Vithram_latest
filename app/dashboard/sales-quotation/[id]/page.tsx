@@ -20,7 +20,7 @@ import {
   type SalesQuotationData,
 } from '@/components/screens/production/SalesQuotationSheet'
 import { exportSalesQuotationToExcel } from '@/components/screens/production/exportSalesQuotation'
-import { downloadElementAsPdf } from '@/lib/download-pdf'
+import { downloadSalesQuotationTextPdf } from '@/lib/sales-quotation-text-pdf'
 
 interface SalesQuotationRecord extends SalesQuotationData {
   id: string
@@ -72,11 +72,11 @@ export default function SalesQuotationViewPage() {
   }, [id])
 
   const handleDownloadPdf = async () => {
-    if (!printRef.current || !quotation) return
+    if (!quotation) return
     setDownloadingPdf(true)
     try {
-      await downloadElementAsPdf(
-        printRef.current,
+      await downloadSalesQuotationTextPdf(
+        quotation,
         `Sales-Quotation-${quotation.sq_number || quotation.id}.pdf`,
       )
     } finally {

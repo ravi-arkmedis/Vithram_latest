@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { SalesQuotationSheet, type SalesQuotationData } from './SalesQuotationSheet'
-import { downloadElementAsPdf } from '@/lib/download-pdf'
+import { downloadSalesQuotationTextPdf } from '@/lib/sales-quotation-text-pdf'
 
 /**
  * Renders one saved quotation version off-screen, downloads it as a PDF using
@@ -35,8 +35,8 @@ export function SalesQuotationPdfCapture({
           ),
         )
         if (cancelled || !ref.current) return
-        await downloadElementAsPdf(
-          ref.current,
+        await downloadSalesQuotationTextPdf(
+          quotation,
           `Sales-Quotation-${quotation.sq_number || quotation.id}-Amd-${quotation.amendment || '0'}.pdf`,
         )
         if (!cancelled) onDone()
