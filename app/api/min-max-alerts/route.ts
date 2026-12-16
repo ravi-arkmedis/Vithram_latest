@@ -4,6 +4,7 @@ import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { computeStockDisplay } from '@/lib/inventory/stock-display'
 import { classifyMinMax } from '@/lib/min-max/alerts'
 import { getReceivedByPo } from '@/lib/po-delivery'
+import { loadWoExecutions, ACTIVE_WO_STATUSES } from '@/lib/wo-execution'
 
 // All decisions are made against the authenticated user's session. The SQL RPC
 // serializes concurrent decisions and validates the actual Inventory Item.
@@ -48,14 +49,39 @@ export async function GET() {
   if(woClaimsErr)return NextResponse.json({error:'WO Stock Need claims unavailable: '+woClaimsErr.message},{status:503})
   const woIds=[...new Set((woClaims||[]).map((x:any)=>x.wo_id))]
   const {data:wos,error:woErr}=woIds.length?await service.from('work_orders')
-    .select('id,wo_number,work_order_qty,completed_qty,status').in('id',woIds):{data:[],error:null}
+    .select('id,wo_number,work_order_qty,completed_qty,status,short_closed,closed_short_qty').in('id',woIds):{data:[],error:null}
   if(woErr)return NextResponse.json({error:'WO progress unavailable: '+woErr.message},{status:503})
+  // Match the Work Orders list's JO/GRN/QC-derived execution status. The
+  // list calls syncWoDerived (which can write to the WO); Min Max is strictly
+  // read-only, so derive the same display value without calling that writer.
+  let woExecutions: Awaited<ReturnType<typeof loadWoExecutions>>
+  try {
+    const candidates=(wos||[]).filter((w:any)=>!['draft','cancelled'].includes(String(w.status||'').trim().toLowerCase()))
+    woExecutions=await loadWoExecutions(service,candidates)
+  } catch (e:any) {
+    return NextResponse.json({error:'Linked WO execution status unavailable: '+String(e?.message||e)},{status:503})
+  }
   const woById=new Map((wos||[]).map((x:any)=>[x.id,x]))
   const linkedWorkOrders=(woClaims||[]).flatMap((c:any)=>{
     const wo:any=woById.get(c.wo_id)
-    return wo?[{stock_need_id:c.stock_need_id,wo_id:c.wo_id,wo_number:wo.wo_number,claim_status:c.status,
-     wo_status:wo.status,wo_qty:Number(wo.work_order_qty||0),completed:Number(wo.completed_qty||0),
-     balance:Math.max(0,Number(wo.work_order_qty||0)-Number(wo.completed_qty||0))}]:[]
+    if(!wo)return []
+    const ex=woExecutions.get(wo.id)
+    const stored=String(wo.status||'')
+    const statusKey=stored.trim().toLowerCase()
+    let currentStatus=stored
+    // Identical decision criteria to syncWoDerived, but no database update.
+    if(ex?.applicable && !ex.short_closed && ACTIVE_WO_STATUSES.includes(statusKey)) {
+      if(ex.complete)currentStatus='Completed'
+      else if(statusKey==='released')currentStatus='In Process'
+    }
+    // Match the user-facing status label from Work Orders list.
+    const displayStatus=['in process','qc inspection','work in progress'].includes(currentStatus.trim().toLowerCase())
+      ?'Work in Progress':currentStatus
+    const completed=ex?.applicable ? ex.completed_qty : Number(wo.completed_qty||0)
+    const quantity=Number(wo.work_order_qty||0)
+    return [{stock_need_id:c.stock_need_id,wo_id:c.wo_id,wo_number:wo.wo_number,claim_status:c.status,
+      wo_status:displayStatus,wo_qty:quantity,completed,
+      balance:Math.max(0,Number((quantity-completed).toFixed(3)))}]
   })
   const activeItems=(items ?? []).filter(x => String(x.status).toLowerCase()==='active')
   const activeCount=activeItems.filter(x => {

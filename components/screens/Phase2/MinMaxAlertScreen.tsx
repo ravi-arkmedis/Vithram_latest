@@ -68,7 +68,7 @@ export function MinMaxAlertScreen(){
    selected.available_stock!==null && latestDecline.available_at_review!=null && Number(selected.available_stock)>=Number(latestDecline.available_at_review)
  const [latestReview,setLatestReview]=useState<string>('')
  async function refresh(){await Promise.all([mutate(),refreshNeeds()])}
- function openItem(id:string){setSelectedId(id);setMode('confirm');setReason('');setQuantity('');setMessage('');setLatestReview('')}
+ function openItem(id:string){setSelectedId(id);setMode('confirm');setReason('');setQuantity('');setMessage('');setLatestReview('');void refreshNeeds()}
  async function saveDecision(){
   if(!selected) return
   setSaving(true);setMessage('')
