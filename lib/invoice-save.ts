@@ -1,3 +1,4 @@
+import { validateInvoiceUniqueIdentifiers } from './invoice-uniqueness'
 // Shared create / update logic for Invoices. Used by POST /api/invoices and
 // PUT /api/invoices/[id] so the "new" and "resume draft" paths behave identically.
 
@@ -270,6 +271,13 @@ export async function saveInvoice(
   if (serialError) return fail(400, serialError, { field: 'serials' })
   const pricingError = validateInvoicePricing(pricing)
   if (pricingError) return fail(400, pricingError, { field: 'pricing' })
+  try {
+    const conflict = await validateInvoiceUniqueIdentifiers(service, details, selected, existing?.id)
+    if (conflict) return fail(409, conflict, { field: 'invoiceIdentifiers' })
+  } catch (error) {
+    return fail(503, `Could not validate Invoice identifiers: ${error instanceof Error ? error.message : 'retry later'}`)
+  }
+
 
   if (numberingMode === 'manual') {
     const { clash, error } = await findInvoiceNumberClash(service, manualNumber, existing?.id)

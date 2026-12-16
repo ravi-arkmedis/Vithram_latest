@@ -327,6 +327,7 @@ function PrepareBody({
       if (computed?.discountError) return setFormError(computed.discountError)
     }
     submitLock.current = true
+    let navigatingToSavedInvoice = false
     setBusy(action)
     try {
       const lines = mode === 'full' ? [] : selectedLines.filter((l) => Number.isFinite(l.quantity) && l.quantity > 0)
@@ -375,7 +376,15 @@ function PrepareBody({
       if (isAmend) {
         router.push(`/dashboard/invoices/${amendInvoice.id}`)
       } else if (action === 'issue') {
-        router.push(`/dashboard/invoices/${json.invoice.id}`)
+        if (!json?.invoice?.id || !json?.invoice?.invoice_number) {
+          setFormError('The server did not confirm the saved Invoice number. Check the Invoices list before retrying.');
+          return
+        }
+        // A resumed draft uses this same URL; a full navigation avoids SWR showing the stale draft.
+        // Keep the submit lock in place until the saved record is loaded.
+        navigatingToSavedInvoice = true
+        window.location.assign(`/dashboard/invoices/${encodeURIComponent(json.invoice.id)}?created=1`)
+        return
       } else if (!draft) {
         router.replace(`/dashboard/invoices/${json.invoice.id}?saved=1`)
       } else {
@@ -385,8 +394,10 @@ function PrepareBody({
     } catch {
       setFormError('Could not reach the server. Please try again.')
     } finally {
-      submitLock.current = false
-      setBusy('')
+      if (!navigatingToSavedInvoice) {
+        submitLock.current = false
+        setBusy('')
+      }
     }
   }
 

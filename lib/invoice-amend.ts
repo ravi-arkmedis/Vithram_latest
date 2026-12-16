@@ -1,3 +1,4 @@
+import { validateInvoiceUniqueIdentifiers } from './invoice-uniqueness'
 // Invoice amendments. An amendment keeps the Invoice Number and source OC, bumps the
 // Amendment Number, and stores the previous version in invoice_versions. The invoices
 // row always holds the latest version, so an amendment is never an extra billing record.
@@ -75,6 +76,13 @@ export async function amendInvoice(service: any, userId: string, body: any, id: 
   )
   const detailsError = validateInvoiceDetails(details, true)
   if (detailsError) return fail(400, detailsError)
+  try {
+    const conflict = await validateInvoiceUniqueIdentifiers(service, details, selected, id)
+    if (conflict) return fail(409, conflict)
+  } catch (error) {
+    return fail(503, `Could not validate Invoice identifiers: ${error instanceof Error ? error.message : 'retry later'}`)
+  }
+
 
   // Charges and Round Off are what was entered for this amendment; an Invoice saved before these
   // fields existed keeps its saved charge amounts and Round Off choice unless they are changed.

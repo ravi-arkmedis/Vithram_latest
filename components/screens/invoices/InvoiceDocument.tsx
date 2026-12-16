@@ -46,7 +46,7 @@ export const InvoiceDocument = forwardRef<HTMLDivElement, { invoice: Row }>(func
     <div ref={ref} data-print-area className="border border-slate-300 text-slate-900 text-sm bg-white">
       <div className="bg-slate-100 border-b border-slate-300 px-4 py-2 flex items-center justify-between">
         <span className="text-xs font-bold text-slate-700">INVOICE DETAILS</span>
-        <span className="text-xs font-semibold text-slate-500">Main Stock Store</span>
+
       </div>
 
       <div className="p-4 space-y-4">
@@ -99,7 +99,6 @@ export const InvoiceDocument = forwardRef<HTMLDivElement, { invoice: Row }>(func
             <Pair label="PO Number" value={snap.customer_po_number} />
             <Pair label="PO Date" value={snap.po_date ? formatDate(snap.po_date) : ''} />
             <Pair label="No of Items" value={String(lines.length)} />
-            <Pair label="Payment Terms" value={snap.payment_terms} />
             <Pair label="Invoice Amount" value={money(invoice.grand_total, currency)} />
             <Pair label="Transporter Name" value={details.transporterName} />
             <Pair label="Transit Insurance" value={transitInsuranceLabel(details.transitInsurance)} />
@@ -112,10 +111,10 @@ export const InvoiceDocument = forwardRef<HTMLDivElement, { invoice: Row }>(func
           </div>
           <div className="border-t border-slate-300 px-3 py-2 text-xs">
             <p className="font-bold text-slate-700 mb-1">Logistic Details</p>
-            <div className="grid grid-cols-3 gap-x-6">
-              <Pair label="Freight Responsibility" value={freightResponsibilityLabel(details.freightResponsibility)} />
-              <Pair label="Dispatch Location" value={details.dispatchLocation} />
-              <Pair label="Transport Mode" value={details.transportMode} />
+            <div className="flex flex-wrap gap-x-6 gap-y-1">
+              <span>Freight Responsibility: <strong>{freightResponsibilityLabel(details.freightResponsibility) || '—'}</strong></span>
+              {String(details.dispatchLocation ?? '').trim() && <span>Dispatch Location: <strong>{details.dispatchLocation}</strong></span>}
+              <span>Transport Mode: <strong>{details.transportMode || '—'}</strong></span>
             </div>
           </div>
         </div>
@@ -215,7 +214,7 @@ export const InvoiceDocument = forwardRef<HTMLDivElement, { invoice: Row }>(func
           <p className="text-xs">This is a computer generated document</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-6 border-t border-slate-200 pt-3">
+        <div className="grid grid-cols-2 gap-6 border-t border-slate-200 pt-3 break-inside-avoid">
           <div className="text-xs space-y-0.5">
             <p className="font-bold text-slate-700 mb-1">Bank Details:</p>
             <p>Bank Name: Axis Bank</p>

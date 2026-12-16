@@ -45,9 +45,9 @@ export function SavedInvoiceView({ invoice, historic = false, currentAmendmentNu
     if (!node || downloading) return
     setDownloading(true)
     try {
-      const { downloadElementAsPdf } = await import('@/lib/download-pdf')
+      const { downloadInvoiceTextPdf } = await import('@/lib/invoice-text-pdf')
       const safeNumber = String(invoice.invoice_number ?? 'Invoice').replace(/[^\w.-]+/g, '_')
-      await downloadElementAsPdf(node, `Invoice-${safeNumber}-A${version}.pdf`)
+      await downloadInvoiceTextPdf(invoice, `Invoice-${safeNumber}-A${version}.pdf`)
     } catch (err) {
       console.error('[v0] Failed to generate invoice PDF:', err)
     } finally {
