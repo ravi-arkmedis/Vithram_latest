@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { computeStockDisplay } from '@/lib/inventory/stock-display'
 import { classifyMinMax } from '@/lib/min-max/alerts'
 import { getReceivedByPo } from '@/lib/po-delivery'
 
@@ -57,7 +58,10 @@ export async function GET() {
      balance:Math.max(0,Number(wo.work_order_qty||0)-Number(wo.completed_qty||0))}]:[]
   })
   const activeItems=(items ?? []).filter(x => String(x.status).toLowerCase()==='active')
-  const activeCount=activeItems.filter(x => classifyMinMax(x)!=='no_alert').length
+  const activeCount=activeItems.filter(x => {
+    const available=computeStockDisplay(x).available
+    return available!==null && classifyMinMax({...x,available_stock:available})!=='no_alert'
+  }).length
   return NextResponse.json({needs:needs ?? [],events:events ?? [],activeCount,linkedOrders,linkedWorkOrders})
 }
 export async function POST(req: NextRequest) {

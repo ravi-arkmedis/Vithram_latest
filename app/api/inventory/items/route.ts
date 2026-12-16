@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
   // items are left out so they cannot be chosen for new BOM lines or transactions.
   const statusParam       = searchParams.get('status')?.trim().toLowerCase() ?? ''
   const sortRecent        = searchParams.get('sort') === 'recent'
+  const allPages          = searchParams.get('all_pages') === '1' // Min Max: search all items, not just API page 1
 
   const service = getServiceClient()
 
@@ -121,11 +122,26 @@ export async function GET(request: NextRequest) {
     query = query.eq('store_location_id', store_location_id)
   }
 
-  const { data, error } = await query
+  const orderedQuery = query
     .order('level',     { ascending: true })
     .order('item_code', { ascending: true })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    .order('id', { ascending: true })
+  // Supabase/PostgREST limits a single result page (typically 1000).  Min Max
+  // needs the entire item set before applying its combined filters/search.
+  const data: any[] = []
+  if (allPages) {
+    const pageSize = 500
+    for (let offset = 0; ; offset += pageSize) {
+      const result = await orderedQuery.range(offset, offset + pageSize - 1)
+      if (result.error) return NextResponse.json({ error: result.error.message }, { status: 500 })
+      data.push(...(result.data ?? []))
+      if ((result.data ?? []).length < pageSize) break
+    }
+  } else {
+    const result = await orderedQuery
+    if (result.error) return NextResponse.json({ error: result.error.message }, { status: 500 })
+    data.push(...(result.data ?? []))
+  }
 
   const statusRows = (data ?? []).filter((row: any) => {
     const inactive = isInactiveLike(row.status)
