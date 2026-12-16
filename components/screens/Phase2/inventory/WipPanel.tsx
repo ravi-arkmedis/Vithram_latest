@@ -3,6 +3,8 @@
 import React, { useEffect } from 'react'
 import useSWR from 'swr'
 import Link from 'next/link'
+import { OrderOriginLabel } from './OrderOriginLabel'
+import type { OrderOrigin } from '@/lib/inventory/order-origin'
 import { X, Loader2, AlertCircle } from 'lucide-react'
 import { formatQty, getQtyRuleForUom } from '@/lib/inventory/item-rules'
 
@@ -11,6 +13,7 @@ type StageKey = 'at_vendor' | 'pending_qc' | 'rework_pending' | 'ready_next'
 interface WipRow {
   key: string
   wo_id: string
+  origin?: OrderOrigin | null
   wo_number: string | null
   operation: string
   jo_number: string | null
@@ -144,6 +147,7 @@ export function WipPanel({ itemId, onClose }: Props) {
                       <thead>
                         <tr className="text-left text-gray-500 border-b border-gray-100">
                           <th className="py-2 pr-2 font-semibold">WO Number</th>
+                          <th className="py-2 pr-2 font-semibold">Order Source / Reference</th>
                           <th className="py-2 pr-2 font-semibold">{stage.operationLabel}</th>
                           <th className="py-2 pr-2 font-semibold">
                             {stage.key === 'ready_next' ? 'Source JO Number' : 'JO Number'}
@@ -164,6 +168,7 @@ export function WipPanel({ itemId, onClose }: Props) {
                         {section.rows.map(r => (
                           <tr key={r.key} className="border-b border-gray-100">
                             <td className="py-2 pr-2">{woCell(r)}</td>
+                            <td className="py-2 pr-2"><OrderOriginLabel origin={r.origin}/></td>
                             <td className="py-2 pr-2 text-gray-700">{r.operation}</td>
                             <td className="py-2 pr-2 text-gray-700">{r.jo_number ?? '—'}</td>
                             {stage.key === 'at_vendor' && (

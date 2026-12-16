@@ -3,6 +3,8 @@
 import React, { useEffect } from 'react'
 import useSWR from 'swr'
 import Link from 'next/link'
+import { OrderOriginLabel } from './OrderOriginLabel'
+import type { OrderOrigin } from '@/lib/inventory/order-origin'
 import { X, Loader2, AlertCircle, AlertTriangle } from 'lucide-react'
 import { formatQty, getQtyRuleForUom } from '@/lib/inventory/item-rules'
 
@@ -37,6 +39,7 @@ interface ReceiptRecord {
   supplier_name: string | null
   heat_no: string | null
   qty: number
+  origin?: OrderOrigin | null
 }
 
 interface ReservedRecord {
@@ -57,6 +60,8 @@ interface ReservedRecord {
   component_name: string | null
   status: string | null
   reserved_qty: number
+  origin?: OrderOrigin | null
+  receipt_origin?: OrderOrigin | null
 }
 
 interface StockDetailResponse {
@@ -184,6 +189,7 @@ export function StockDetailPanel({ item, scope, onClose }: Props) {
                     <tr className="text-left text-gray-500 border-b border-gray-200">
                       <th className="py-2 pr-2 font-semibold">Reservation / Order</th>
                       <th className="py-2 pr-2 font-semibold">Component</th>
+                      <th className="py-2 pr-2 font-semibold">Order / Reservation Source</th>
                       <th className="py-2 pr-2 font-semibold">GRN Number</th>
                       <th className="py-2 pr-2 font-semibold">Heat Number</th>
                       <th className="py-2 pr-2 font-semibold text-right">Reserved Qty</th>
@@ -203,6 +209,11 @@ export function StockDetailPanel({ item, scope, onClose }: Props) {
                         </td>
                         <td className="py-2 pr-2 text-gray-700">
                           {[r.component_code, r.component_name].filter(Boolean).join(' — ') || '—'}
+                        </td>
+                        <td className="py-2 pr-2">
+                          <div className="text-gray-500">{r.kind==='OC'?'Customer Order reservation':'WO material handover'}</div>
+                          {r.kind!=='OC'&&<OrderOriginLabel origin={r.origin} label="WO origin"/>}
+                          {r.receipt_origin?.source_type&&<OrderOriginLabel origin={r.receipt_origin} label="Receipt origin"/>}
                         </td>
                         <td className="py-2 pr-2">
                           {r.grn_id ? (
@@ -228,6 +239,7 @@ export function StockDetailPanel({ item, scope, onClose }: Props) {
                       <th className="py-2 pr-2 font-semibold">GRN Number</th>
                       <th className="py-2 pr-2 font-semibold whitespace-nowrap">Receipt Date</th>
                       <th className="py-2 pr-2 font-semibold">Supplier</th>
+                      <th className="py-2 pr-2 font-semibold">Order Source / Reference</th>
                       <th className="py-2 pr-2 font-semibold">Heat Number</th>
                       <th className="py-2 font-semibold text-right">{qtyHeading}</th>
                     </tr>
@@ -246,6 +258,7 @@ export function StockDetailPanel({ item, scope, onClose }: Props) {
                         </td>
                         <td className="py-2 pr-2 text-gray-700 whitespace-nowrap">{formatDate(r.receipt_date)}</td>
                         <td className="py-2 pr-2 text-gray-700">{r.supplier_name ?? '—'}</td>
+                        <td className="py-2 pr-2"><OrderOriginLabel origin={r.origin}/></td>
                         <td className="py-2 pr-2 text-gray-700">{r.heat_no ?? '—'}</td>
                         <td className="py-2 text-right font-medium text-gray-900">{fmt(r.qty)}</td>
                       </tr>

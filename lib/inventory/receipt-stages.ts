@@ -24,6 +24,7 @@ export interface OnOrderRecord {
 
 export interface GrnStageRecord {
   grn_id: string
+  grn_line_item_id?: string | null
   grn_number: string
   grn_date: string | null
   grn_status: string
@@ -211,6 +212,7 @@ export async function loadStageData(service: SupabaseClient): Promise<StageData>
       if (!key) continue
       const base: Omit<GrnStageRecord, 'stage_qty'> = {
         grn_id: g.id,
+        grn_line_item_id: l.id,
         grn_number: g.grn_number,
         grn_date: g.grn_date ?? null,
         grn_status: g.status,

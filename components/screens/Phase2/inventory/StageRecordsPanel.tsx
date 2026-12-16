@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react'
 import useSWR from 'swr'
 import Link from 'next/link'
+import { OrderOriginLabel } from './OrderOriginLabel'
 import { X, Loader2, AlertCircle } from 'lucide-react'
 import { formatQty, getQtyRuleForUom } from '@/lib/inventory/item-rules'
 
@@ -128,6 +129,7 @@ export function StageRecordsPanel({ item, stage, onClose }: Props) {
                 <tr className="text-left text-gray-500 border-b border-gray-200">
                   <th className="py-2 pr-2 font-semibold">PO Number</th>
                   <th className="py-2 pr-2 font-semibold">Supplier</th>
+                  <th className="py-2 pr-2 font-semibold">Order Source / Reference</th>
                   <th className="py-2 pr-2 font-semibold text-right">PO Quantity</th>
                   <th className="py-2 pr-2 font-semibold text-right">Total Received</th>
                   <th className="py-2 pr-2 font-semibold text-right">Remaining to Receive</th>
@@ -144,6 +146,7 @@ export function StageRecordsPanel({ item, stage, onClose }: Props) {
                       </Link>
                     </td>
                     <td className="py-2 pr-2 text-gray-700">{r.supplier_name ?? '—'}</td>
+                    <td className="py-2 pr-2"><OrderOriginLabel origin={r.origin}/></td>
                     <td className="py-2 pr-2 text-right text-gray-700">{fmt(r.ordered_qty)}</td>
                     <td className="py-2 pr-2 text-right text-gray-700">{fmt(r.received_qty)}</td>
                     <td className="py-2 pr-2 text-right font-medium text-gray-900">{fmt(r.remaining_qty)}</td>
@@ -168,6 +171,7 @@ export function StageRecordsPanel({ item, stage, onClose }: Props) {
                     </>
                   )}
                   <th className="py-2 pr-2 font-semibold">{hasJo ? 'Supplier / Vendor' : 'Supplier'}</th>
+                  <th className="py-2 pr-2 font-semibold">Order Source / Reference</th>
                   {stage === 'ready_for_stores' && <th className="py-2 pr-2 font-semibold">QC Required</th>}
                   <th className="py-2 pr-2 font-semibold text-right">Received Qty</th>
                   <th className="py-2 pr-2 font-semibold text-right">Accepted Qty</th>
@@ -228,6 +232,7 @@ export function StageRecordsPanel({ item, stage, onClose }: Props) {
                       </>
                     )}
                     <td className="py-2 pr-2 text-gray-700">{r.supplier_name ?? '—'}</td>
+                    <td className="py-2 pr-2"><OrderOriginLabel origin={r.origin}/></td>
                     {stage === 'ready_for_stores' && (
                       <td className="py-2 pr-2 text-gray-700">
                         {r.qc_required === true ? 'Yes' : r.qc_required === false ? 'No' : '—'}
