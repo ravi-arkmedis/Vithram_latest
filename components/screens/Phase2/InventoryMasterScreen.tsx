@@ -31,13 +31,14 @@ import {
   Power,
 } from 'lucide-react'
 import { formatQty, getQtyRuleForUom, isInactiveLike } from '@/lib/inventory/item-rules'
+import { STOCK_LEVEL_LABELS, STOCK_LEVEL_STATUSES, type StockLevelStatus } from '@/lib/inventory/stock-level-status'
 import { StageRecordsPanel } from '@/components/screens/Phase2/inventory/StageRecordsPanel'
 import { WipPanel } from '@/components/screens/Phase2/inventory/WipPanel'
 import { StockDetailPanel, type StockScope } from '@/components/screens/Phase2/inventory/StockDetailPanel'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-type ItemStatus = 'below_min' | 'below_reorder' | 'adequate' | 'over_stock'
+type ItemStatus = StockLevelStatus | null
 
 interface InventoryItem {
   id: string
@@ -199,24 +200,29 @@ function primaryAction(item: InventoryItem): string {
 
 // ─── Status Badge ──────────────────────────────────────────────────────────────
 
+const STOCK_LEVEL_STYLE: Record<StockLevelStatus, { bg: string; text: string; dot: string }> = {
+  below_min: { bg: 'bg-red-100', text: 'text-red-700', dot: 'bg-red-500' },
+  at_min: { bg: 'bg-orange-100', text: 'text-orange-700', dot: 'bg-orange-500' },
+  below_reorder: { bg: 'bg-amber-100', text: 'text-amber-800', dot: 'bg-amber-500' },
+  at_reorder: { bg: 'bg-blue-100', text: 'text-blue-700', dot: 'bg-blue-500' },
+  adequate: { bg: 'bg-green-100', text: 'text-green-700', dot: 'bg-green-500' },
+  at_max: { bg: 'bg-teal-100', text: 'text-teal-700', dot: 'bg-teal-500' },
+  over_stock: { bg: 'bg-purple-100', text: 'text-purple-700', dot: 'bg-purple-500' },
+}
+
 function StatusBadge({ status }: { status: ItemStatus }) {
-  const map: Record<ItemStatus, { bg: string; text: string; label: string }> = {
-    below_min: { bg: 'bg-red-100', text: 'text-red-700', label: 'Below Min Level' },
-    below_reorder: { bg: 'bg-orange-100', text: 'text-orange-700', label: 'Below Reorder' },
-    adequate: { bg: 'bg-green-100', text: 'text-green-700', label: 'Adequate Stock' },
-    over_stock: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Over Stock' },
-  }
-  const s = map[status] ?? map.adequate
+  if (status === null) return <span className="text-gray-400" title="Stock level unavailable or invalid thresholds">—</span>
+  const style = STOCK_LEVEL_STYLE[status]
   return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${s.bg} ${s.text} whitespace-nowrap`}>
-      {s.label}
+    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${style.bg} ${style.text} whitespace-nowrap`}>
+      {STOCK_LEVEL_LABELS[status]}
     </span>
   )
 }
 
 function stockColour(status: ItemStatus): string {
   if (status === 'below_min') return 'text-red-600 font-semibold'
-  if (status === 'below_reorder') return 'text-orange-500 font-semibold'
+  if (status === 'below_reorder' || status === 'at_min') return 'text-orange-500 font-semibold'
   return 'text-gray-800'
 }
 
@@ -740,7 +746,7 @@ export function InventoryMasterScreen() {
 
   // ── Filter / search state ───────────────────────────────────���─────────────
   const [searchInput, setSearchInput] = useState('')
-  const [showFilter, setShowFilter] = useState<'below_min' | 'below_reorder' | 'all'>('all')
+  const [showFilter, setShowFilter] = useState<StockLevelStatus | 'all'>('all')
   const [itemTypeFilter, setItemTypeFilter] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [storeLocFilter, setStoreLocFilter] = useState('')
@@ -853,11 +859,9 @@ export function InventoryMasterScreen() {
   const filteredRoots = useMemo(() => {
     let list = rootItems
 
-    // Show items filter (by computed status)
-    if (showFilter === 'below_min') {
-      list = list.filter(i => i.item_status === 'below_min')
-    } else if (showFilter === 'below_reorder') {
-      list = list.filter(i => i.item_status === 'below_min' || i.item_status === 'below_reorder')
+    // Exact Inventory Stock Level Status filter (independent of Active / Inactive).
+    if (showFilter !== 'all') {
+      list = list.filter(i => i.item_status === showFilter)
     }
 
     // Preferred Fulfillment Method filter (exact match on the three allowed methods)
@@ -1243,8 +1247,9 @@ export function InventoryMasterScreen() {
               className="w-full border border-gray-300 rounded px-2.5 py-1.5 text-sm text-gray-700 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
               <option value="all">All</option>
-              <option value="below_min">Below Min Level</option>
-              <option value="below_reorder">Below Reorder Level</option>
+              {STOCK_LEVEL_STATUSES.map(status => (
+                <option key={status} value={status}>{STOCK_LEVEL_LABELS[status]}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -1293,11 +1298,7 @@ export function InventoryMasterScreen() {
         {/* title */}
         <div className="px-4 py-3 border-b border-gray-200 flex items-center gap-2">
           <h2 className="text-sm font-semibold text-slate-800">
-            {showFilter === 'below_min'
-              ? 'Items Below Minimum Level'
-              : showFilter === 'below_reorder'
-                ? 'Items Below Reorder Level'
-                : 'All Inventory Items'}
+            {showFilter === 'all' ? 'All Inventory Items' : `Items: ${STOCK_LEVEL_LABELS[showFilter]}` }
           </h2>
           <span className="px-2 py-0.5 bg-blue-600 text-white text-xs font-bold rounded-full">
             {itemsLoading ? '…' : totalRoots}
@@ -1489,15 +1490,10 @@ export function InventoryMasterScreen() {
       {/* ── Legend + note ───────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-5">
-          {([
-            ['bg-red-500', 'Below Min Level'],
-            ['bg-orange-400', 'Below Reorder Level'],
-            ['bg-green-500', 'Adequate Stock'],
-            ['bg-blue-500', 'Over Stock'],
-          ] as const).map(([dot, label]) => (
-            <div key={label} className="flex items-center gap-1.5 text-xs text-gray-600">
-              <span className={`w-2.5 h-2.5 rounded-full ${dot} shrink-0`} />
-              {label}
+          {STOCK_LEVEL_STATUSES.map(status => (
+            <div key={status} className="flex items-center gap-1.5 text-xs text-gray-600">
+              <span className={`w-2.5 h-2.5 rounded-full ${STOCK_LEVEL_STYLE[status].dot} shrink-0`} />
+              {STOCK_LEVEL_LABELS[status]}
             </div>
           ))}
         </div>

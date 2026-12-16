@@ -1,5 +1,7 @@
 'use client'
 
+import { STOCK_LEVEL_LABELS, type StockLevelStatus } from '@/lib/inventory/stock-level-status'
+
 import React from 'react'
 import useSWR from 'swr'
 import Link from 'next/link'
@@ -16,7 +18,7 @@ import {
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-type ItemStatus = 'below_min' | 'below_reorder' | 'adequate' | 'over_stock'
+type ItemStatus = StockLevelStatus | null
 
 interface ChildItem {
   id: string
@@ -145,18 +147,19 @@ function fmtDate(d: string | null) {
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: ItemStatus }) {
-  const map: Record<ItemStatus, { bg: string; text: string; label: string; icon: React.ReactNode }> = {
-    below_min:    { bg: 'bg-red-100',    text: 'text-red-700',    label: 'Below Min Level', icon: <AlertTriangle className="w-3 h-3" /> },
-    below_reorder:{ bg: 'bg-orange-100', text: 'text-orange-700', label: 'Below Reorder',   icon: <TrendingDown  className="w-3 h-3" /> },
-    adequate:     { bg: 'bg-green-100',  text: 'text-green-700',  label: 'Adequate Stock',  icon: <CheckCircle2  className="w-3 h-3" /> },
-    over_stock:   { bg: 'bg-blue-100',   text: 'text-blue-700',   label: 'Over Stock',      icon: <TrendingUp    className="w-3 h-3" /> },
+  if (status === null) return <span className="text-gray-400" title="Stock level unavailable or invalid thresholds">—</span>
+  const styles: Record<StockLevelStatus, string> = {
+    below_min: 'bg-red-100 text-red-700',
+    at_min: 'bg-orange-100 text-orange-700',
+    below_reorder: 'bg-amber-100 text-amber-800',
+    at_reorder: 'bg-blue-100 text-blue-700',
+    adequate: 'bg-green-100 text-green-700',
+    at_max: 'bg-teal-100 text-teal-700',
+    over_stock: 'bg-purple-100 text-purple-700',
   }
-  const s = map[status] ?? map.adequate
-  return (
-    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${s.bg} ${s.text}`}>
-      {s.icon} {s.label}
-    </span>
-  )
+  return <span className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold ${styles[status]}`}>
+    {STOCK_LEVEL_LABELS[status]}
+  </span>
 }
 
 function ActiveBadge({ status }: { status: string }) {

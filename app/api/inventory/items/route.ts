@@ -5,6 +5,7 @@ import { findPriorStockActivity } from '@/lib/inventory/stock-guards'
 import { isInactiveLike, validatePlanningLevels } from '@/lib/inventory/item-rules'
 import { loadStageData, stageTotalsForItem } from '@/lib/inventory/receipt-stages'
 import { computeStockDisplay } from '@/lib/inventory/stock-display'
+import { classifyStockLevel, stockLevelNumber } from '@/lib/inventory/stock-level-status'
 import { loadWipByItem } from '@/lib/inventory/wip'
 
 function getServiceClient() {
@@ -158,18 +159,20 @@ export async function GET(request: NextRequest) {
     const reorder = Number(row.reorder_level)
     const maxLvl  = Number(row.max_level)
 
-    let item_status: string
-    if (cur < minLvl)                                item_status = 'below_min'
-    else if (cur < reorder)                          item_status = 'below_reorder'
-    else if (maxLvl > 0 && cur > maxLvl)             item_status = 'over_stock'
-    else                                             item_status = 'adequate'
+    const stock_display = computeStockDisplay(row)
+    const item_status = classifyStockLevel(
+      stock_display.available,
+      stockLevelNumber(row.min_level),
+      stockLevelNumber(row.reorder_level),
+      stockLevelNumber(row.max_level),
+    )
 
     const suggested_qty = Math.max(0, reorder - cur)
     const est_value     = cur * Number(row.unit_price ?? 0)
 
     return {
       ...row,
-      stock_display: computeStockDisplay(row),
+      stock_display,
       item_status,
       suggested_qty:    Math.round(suggested_qty * 1000) / 1000,
       est_value:        Math.round(est_value * 100)      / 100,

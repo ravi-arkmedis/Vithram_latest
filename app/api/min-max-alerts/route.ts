@@ -21,6 +21,15 @@ export async function GET() {
   if (error) return NextResponse.json({error:error.message}, {status:500})
   if (itemError) return NextResponse.json({error:itemError.message}, {status:500})
   if(eventError) return NextResponse.json({error:eventError.message}, {status:500})
+  // Event actor_id is stored at the time of the decision. Resolve the exact
+  // recorded actor; never attribute an old decision to the current viewer.
+  const actorIds=[...new Set((events||[]).map((e:any)=>e.actor_id).filter(Boolean))]
+  const {data:actors,error:actorError}=actorIds.length
+    ?await service.from('profiles').select('id,name,email').in('id',actorIds)
+    :{data:[],error:null}
+  if(actorError)return NextResponse.json({error:'Planning decision users unavailable: '+actorError.message},{status:503})
+  const actorNames=new Map((actors||[]).map((p:any)=>[p.id,String(p.name||p.email||'').trim()]))
+  const attributedEvents=(events||[]).map((e:any)=>({...e,actor_name:actorNames.get(e.actor_id)||null}))
   // Released POs are linked only through their exact saved Stock Need claim, not by Item Code.
   const {data:claims,error:claimsError}=await service.from('purchase_order_source_claims')
    .select('po_id,stock_need_id,inventory_item_id,quantity,status,created_at').not('stock_need_id','is',null)
@@ -88,7 +97,7 @@ export async function GET() {
     const available=computeStockDisplay(x).available
     return available!==null && classifyMinMax({...x,available_stock:available})!=='no_alert'
   }).length
-  return NextResponse.json({needs:needs ?? [],events:events ?? [],activeCount,linkedOrders,linkedWorkOrders})
+  return NextResponse.json({needs:needs ?? [],events:attributedEvents,activeCount,linkedOrders,linkedWorkOrders})
 }
 export async function POST(req: NextRequest) {
   const client=await createClient()
