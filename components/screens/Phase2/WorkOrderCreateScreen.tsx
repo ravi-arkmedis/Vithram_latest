@@ -1247,12 +1247,14 @@ export function WorkOrderCreateScreen({
                 </>)}
                 {isSourceLinked&&<div className="col-span-4 rounded-lg border border-blue-200 p-3 text-xs space-y-2">
                   <FieldLabel>{sourceType==='Stock Order'?'Confirmed Stock Need No.':'Planning-confirmed Customer Shortage'}</FieldLabel>
-                  <Select value={selectedSourceNeedId} disabled={isAmend||readOnly} onChange={e=>selectSourceNeed(e.target.value)}>
+                  {readOnly && sourceType === 'Stock Order' ? (
+                    <ReadonlyField value={loadedWo?.saved_stock_need_no || '—'} />
+                  ) : <Select value={selectedSourceNeedId} disabled={isAmend||readOnly} onChange={e=>selectSourceNeed(e.target.value)}>
                    <option value="">— Explicitly select saved need —</option>
                    {sourceNeeds.map((n:any)=><option value={n.id} key={n.id}>{n.stock_need_no||`OC line ${n.line_no} · BOM ${n.bom_line_no}`} · {n.item_code} — {n.item_name} · {n.qty_to_order} {n.uom}</option>)}
                    {selectedSourceNeedId && !sourceNeeds.some((n:any)=>n.id===selectedSourceNeedId)&&<option value={selectedSourceNeedId}>Saved source (currently unavailable; release will reject if stale)</option>}
-                  </Select>
-                  {sourceNeedsError?<p className="text-red-700">Saved source needs could not be loaded. Do not release.</p>:<p>Selection only sets the component and its full read-only WO Qty. Draft does not claim supply or issue stock.</p>}
+                  </Select>}
+                  {!readOnly && (sourceNeedsError?<p className="text-red-700">Saved source needs could not be loaded. Do not release.</p>:<p>Selection only sets the component and its full read-only WO Qty. Draft does not claim supply or issue stock.</p>)}
                 </div>}
               </div>
             </div>

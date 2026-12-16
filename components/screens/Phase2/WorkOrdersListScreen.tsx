@@ -53,6 +53,7 @@ type ListRow = {
   component_name: string | null
   component_code: string | null
   customer_order_no: string | null
+  order_reference: string | null
   work_order_qty: number | null
   completed_qty: number | null
   balance_qty: number | null
@@ -253,7 +254,7 @@ export function WorkOrdersListScreen() {
                   <th className="text-left px-4 py-3 whitespace-nowrap">Amendment No.</th>
                   <th className="text-left px-4 py-3 whitespace-nowrap">WO Date</th>
                   <th className="text-left px-4 py-3 whitespace-nowrap">Component</th>
-                  <th className="text-left px-4 py-3 whitespace-nowrap">Customer Order No.</th>
+                  <th className="text-left px-4 py-3 whitespace-nowrap">Order Reference</th>
                   <th className="text-right px-4 py-3 whitespace-nowrap">WO Qty</th>
                   <th className="text-right px-4 py-3 whitespace-nowrap">Completed</th>
                   <th className="text-right px-4 py-3 whitespace-nowrap">Balance</th>
@@ -296,7 +297,7 @@ export function WorkOrdersListScreen() {
                       <p className="font-medium text-gray-800 truncate">{row.component_name || '—'}</p>
                       <p className="text-xs text-gray-400 truncate">{row.component_code || '—'}</p>
                     </td>
-                    <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{row.customer_order_no || '—'}</td>
+                    <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{row.order_reference || '—'}</td>
                     <td className="px-4 py-3 text-right text-gray-700 font-medium">{row.work_order_qty ?? '—'}</td>
                     <td className="px-4 py-3 text-right text-green-600 font-medium">{row.completed_qty ?? '—'}</td>
                     <td className="px-4 py-3 text-right text-orange-500 font-medium">{row.balance_qty ?? '—'}</td>

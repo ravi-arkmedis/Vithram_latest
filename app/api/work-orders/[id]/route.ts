@@ -67,8 +67,21 @@ export async function GET(
     viewedNo = n
   }
 
+  // Resolve the exact saved Stock Need even after release has removed it from
+  // the eligible-source picker. This is display-only; it never unlocks a need.
+  let savedStockNeedNo: string | null = null
+  if (workOrder.source_type === 'Stock Order' && workOrder.stock_need_id) {
+    const { data: savedNeed, error: savedNeedError } = await service
+      .from('min_max_stock_needs')
+      .select('stock_need_no')
+      .eq('id', workOrder.stock_need_id)
+      .maybeSingle()
+    if (savedNeedError) return NextResponse.json({ error: savedNeedError.message }, { status: 500 })
+    savedStockNeedNo = savedNeed?.stock_need_no ?? null
+  }
+
   return NextResponse.json({
-    workOrder,
+    workOrder: { ...workOrder, saved_stock_need_no: savedStockNeedNo },
     meta: {
       currentAmendmentNo: currentNo,
       viewedAmendmentNo: viewedNo,

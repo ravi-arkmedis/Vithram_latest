@@ -62,6 +62,7 @@ type ListRow = {
   component_name: string | null
   component_code: string | null
   customer_order_no: string | null
+  order_reference: string | null
   work_order_qty: number | null
   completed_qty: number | null
   balance_qty: number | null
@@ -95,6 +96,30 @@ export async function GET(request: NextRequest) {
   )
   if (current.error) return NextResponse.json({ error: current.error.message }, { status: 500 })
   const workOrders = current.data
+
+  // Lookup by the saved Stock Need ID, never by component or Item Code.
+  const stockNeedIds = [...new Set(workOrders
+    .filter(w => w.source_type === 'Stock Order' && w.stock_need_id)
+    .map(w => String(w.stock_need_id)))]
+  const stockNeedNumbers = new Map<string, string>()
+  for (let i = 0; i < stockNeedIds.length; i += 200) {
+    const { data: needs, error: needsError } = await service
+      .from('min_max_stock_needs')
+      .select('id,stock_need_no')
+      .in('id', stockNeedIds.slice(i, i + 200))
+    if (needsError) return NextResponse.json({ error: needsError.message }, { status: 500 })
+    for (const need of needs ?? []) if (need.stock_need_no) stockNeedNumbers.set(need.id, need.stock_need_no)
+  }
+  function orderReference(row: any): string | null {
+    const type = String(row.source_type ?? '').trim()
+    if (type === 'Stock Order') {
+      const number = stockNeedNumbers.get(String(row.stock_need_id ?? ''))
+      return number ? `Stock Need: ${number}` : null
+    }
+    // Both Customer Shortage and Direct / Manual use only their saved reference.
+    // For Direct / Manual this is plain text, not a linked Customer Order.
+    return String(row.customer_order_no ?? '').trim() || null
+  }
 
   // Work Orders with sent Job Orders show Completed / Balance derived from the real Job Order, GRN and QC records
   // (the same result Work Order Operations shows). Any failure here falls back to the stored values.
@@ -136,6 +161,7 @@ export async function GET(request: NextRequest) {
         'wo_id, amendment_no, ' +
         'component_code:snapshot->>component_code, component_name:snapshot->>component_name, ' +
         'customer_name:snapshot->>customer_name, customer_order_no:snapshot->>customer_order_no, ' +
+        'source_type:snapshot->>source_type, stock_need_id:snapshot->>stock_need_id, ' +
         'work_order_qty:snapshot->>work_order_qty, priority:snapshot->>priority, ' +
         'planned_start_date:snapshot->>planned_start_date, target_completion_date:snapshot->>target_completion_date',
       )
@@ -186,6 +212,7 @@ export async function GET(request: NextRequest) {
       component_name: w.component_name ?? null,
       component_code: w.component_code ?? null,
       customer_order_no: w.customer_order_no ?? null,
+      order_reference: orderReference(w),
       work_order_qty: toNumber(w.work_order_qty),
       completed_qty: completed,
       balance_qty: balance,
@@ -207,6 +234,7 @@ export async function GET(request: NextRequest) {
         component_name: v.component_name ?? null,
         component_code: v.component_code ?? null,
         customer_order_no: v.customer_order_no ?? null,
+        order_reference: orderReference(v),
         work_order_qty: toNumber(v.work_order_qty),
         completed_qty: null,
         balance_qty: null,
