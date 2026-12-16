@@ -48,6 +48,10 @@ interface GRN {
   rework_reference?: string | null
   receipt_status?: 'Draft' | 'Created'
   raw_material_only?: boolean
+  item_types?: string[]
+  grn_type?: string
+  jo_return?: string
+  readiness?: { label: string; qty: number; uom: string }[]
 }
 
 // One actual sending of goods to a vendor that can be returned against (original JO sending or a recorded RW sending).
@@ -1304,6 +1308,8 @@ export default function GRNScreen({
   const [status,     setStatus]     = useState('All')
   const [sourceType, setSourceType] = useState('All')
   const [readyFilter, setReadyFilter] = useState('All')
+  const [itemTypeFilter, setItemTypeFilter] = useState('All')
+  const [joReturnFilter, setJoReturnFilter] = useState('All')
   const [page,       setPage]       = useState(1)
   const [showForm,   setShowForm]   = useState(!!createForPoId)
   const [editGRN,    setEditGRN]    = useState<GRN | null>(null)
@@ -1330,15 +1336,18 @@ export default function GRNScreen({
     if (search)                        p.set('search',      search)
     if (status !== 'All')              p.set('status',      status)
     if (sourceType !== 'All')          p.set('source_type', sourceType)
-    if (readyFilter !== 'All')         p.set('ready',       readyFilter)
-    return `/api/grn?${p}`
-  }, [search, status, sourceType, readyFilter, page, poFilter])
+    if (readyFilter !== 'All')         p.set('readiness', readyFilter)
+    if (itemTypeFilter !== 'All')      p.set('item_type', itemTypeFilter)
+    if (sourceType === 'JO' && joReturnFilter !== 'All') p.set('jo_return', joReturnFilter)
+    return `/api/grn/list-overview?${p}`
+  }, [search, status, sourceType, readyFilter, itemTypeFilter, joReturnFilter, page, poFilter])
 
-  const { data, isLoading, mutate } = useSWR<{ grns: GRN[]; total: number; counts?: { All: number; Draft: number; Created: number } }>(buildUrl(), fetcher, { keepPreviousData: true })
+  const { data, isLoading, mutate } = useSWR<{ grns: GRN[]; total: number; page?: number; itemTypes?: string[]; sourceTypes?: string[]; counts?: { All: number; Draft: number; Created: number } }>(buildUrl(), fetcher, { keepPreviousData: true })
 
   const grns      = data?.grns ?? []
   const total     = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / 20))
+  const displayPage = Math.min(page, totalPages)
 
   function handleSaved() {
     mutate()
@@ -1416,14 +1425,22 @@ export default function GRNScreen({
           <option value="All">All Sources</option>
           <option>PO</option>
           <option>JO</option>
-          <option>Direct</option>
+          {(data?.sourceTypes?.includes('Direct') ?? true) && <option>Direct</option>}
         </select>
+        <select value={itemTypeFilter} onChange={e => { setItemTypeFilter(e.target.value); setPage(1) }}
+          aria-label="Item Type filter" className="border border-gray-300 rounded text-sm px-2 py-1.5 bg-white">
+          <option value="All">All Item Types</option>
+          {(data?.itemTypes ?? []).map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+        {sourceType === 'JO' && <select value={joReturnFilter} onChange={e => { setJoReturnFilter(e.target.value); setPage(1) }}
+          aria-label="JO Return filter" className="border border-gray-300 rounded text-sm px-2 py-1.5 bg-white">
+          <option value="All">All JO Returns</option><option>Original</option><option>Rework</option><option>Replacement</option>
+        </select>}
         <select value={readyFilter} onChange={e => { setReadyFilter(e.target.value); setPage(1) }}
-          aria-label="Ready for Stores filter"
-          className="border border-gray-300 rounded text-sm px-2 py-1.5 bg-white focus:outline-none focus:ring-1 focus:ring-blue-400">
-          <option value="All">Ready for Stores: All</option>
-          <option value="Yes">Ready for Stores: Yes</option>
-          <option value="No">Ready for Stores: No</option>
+          aria-label="Readiness filter" className="border border-gray-300 rounded text-sm px-2 py-1.5 bg-white">
+          {['All', 'Pending QC', 'Pending Raw Material Testing', 'Ready for Next Process', 'Ready for Stores',
+            'Rework Pending', 'Non-reusable', 'Rejected', 'Sent to Next Process', 'Received into Stock'].map(x =>
+            <option key={x} value={x}>{x === 'All' ? 'All Readiness' : x}</option>)}
         </select>
         <button onClick={() => mutate()} className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 rounded text-sm hover:bg-gray-50">
           <RefreshCw className="w-3.5 h-3.5" /> Refresh
@@ -1436,17 +1453,17 @@ export default function GRNScreen({
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
-                {['GRN No.','Date','Source','Ref No.','Component','Supplier','PO/JO Qty','Received','Accepted','Rejected','Status','Ready for Stores','Destination','Actions'].map(h => (
+                {['GRN No.','Date','Source','GRN Type','Ref No.','Component','Supplier','PO/JO Qty','Received','Accepted','Rejected','Status','Readiness','Destination','Actions'].map(h => (
                   <th key={h} className="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {isLoading ? (
-                <tr><td colSpan={14} className="text-center py-12 text-gray-400 text-sm">Loading…</td></tr>
+                <tr><td colSpan={15} className="text-center py-12 text-gray-400 text-sm">Loading…</td></tr>
               ) : grns.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="text-center py-16">
+                  <td colSpan={15} className="text-center py-16">
                     <ClipboardList className="w-10 h-10 text-gray-300 mx-auto mb-2" />
                     <p className="text-gray-400 text-sm">No GRN records found.</p>
                     <p className="text-gray-400 text-xs mt-1">Click <strong>New GRN</strong> to record a receipt.</p>
@@ -1459,13 +1476,19 @@ export default function GRNScreen({
                   <td className="px-3 py-2.5">
                     <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 text-indigo-700">{g.source_type}</span>
                   </td>
+                  <td className="px-3 py-2.5 text-gray-700 min-w-[165px]">
+                    <div className="text-xs font-medium">{g.grn_type ?? '—'}</div>
+                    {g.source_type === 'JO' && g.jo_return && g.jo_return !== 'Original' &&
+                      <span className="inline-block mt-1 px-1.5 rounded bg-amber-100 text-amber-800 text-[10px]">{g.jo_return}</span>}
+                  </td>
                   <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">
                     <div>{g.source_reference_no ?? '—'}</div>
                     {g.source_type === 'JO' && g.rework_reference?.trim() && (
                       <div className="text-[11px] font-medium text-blue-700">{g.rework_reference.trim()}</div>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 max-w-[160px] truncate text-gray-800">{g.component_name ?? '—'}</td>
+                  <td className="px-3 py-2.5 max-w-[180px] text-gray-800"><div>{g.component_name ?? '—'}</div>
+                    <div className="text-[11px] text-gray-500">{g.item_types?.join(', ') || '—'}</div></td>
                   <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap">{g.supplier_name ?? '—'}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{g.po_jo_qty}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{g.received_qty}</td>
@@ -1476,12 +1499,13 @@ export default function GRNScreen({
                       {g.receipt_status ?? (g.status === 'Draft' ? 'Draft' : 'Created')}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5">
-                    <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                      g.ready_for_stores ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
-                    }`}>
-                      {g.ready_for_stores ? 'Yes' : 'No'}
-                    </span>
+                  <td className="px-3 py-2.5 min-w-[205px]">
+                    <div className="flex flex-col items-start gap-1">
+                      {(g.readiness ?? []).length ? g.readiness!.map((q, i) =>
+                        <span key={`${q.label}-${q.uom}-${i}`} className="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-800 whitespace-nowrap">
+                          {q.label} · {q.qty} {q.uom}
+                        </span>) : <span className="text-xs text-gray-400">—</span>}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap">{g.destination ?? '—'}</td>
                   <td className="px-3 py-2.5">
@@ -1509,8 +1533,8 @@ export default function GRNScreen({
                 className="p-1.5 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40">
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-sm text-gray-700">{page} / {totalPages}</span>
-              <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+              <span className="text-sm text-gray-700">{displayPage} / {totalPages}</span>
+              <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={displayPage === totalPages}
                 className="p-1.5 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40">
                 <ChevronRight className="w-4 h-4" />
               </button>
