@@ -977,7 +977,6 @@ export function NewOrderForm({ amendOrderId }: { amendOrderId?: string } = {}) {
     }
   }
 
-  const totalOrderValue = formData.lineItems.reduce((s, i) => s + i.totalValue, 0)
 
   const ocInput = React.useMemo<OcCalcInput>(() => ({
     lines: formData.lineItems.map(li => ({
@@ -2497,7 +2496,7 @@ const patchLineItem = (idx: number, patch: Record<string, unknown>) => {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                   <div>
                     <p className="text-xs text-slate-500 uppercase">Order Value</p>
-                    <p className="text-lg font-bold text-slate-900">₹{totalOrderValue.toLocaleString('en-IN')}</p>
+                    <p className="text-lg font-bold text-slate-900">{formData.currency} {money(oc.grandTotal)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-slate-500 uppercase">Line Items</p>

@@ -3,6 +3,7 @@
 import type { SalesQuotationData } from '@/components/screens/production/SalesQuotationSheet'
 import { computeQuotation, isBlankRow } from '@/lib/sales-quotation-calc'
 import { VITHRAM_BANK, VITHRAM_COMPANY } from '@/lib/constants/vithram-company'
+import { pdfThreeColumnParties, pdfTwoColumnDetails, pdfSmallLogo, pdfSideBySideSummary } from '@/lib/document-pdf-layout'
 
 /**
  * Real PDF text and vector table rules, not a raster screenshot.
@@ -19,6 +20,8 @@ export async function downloadSalesQuotationTextPdf(data: SalesQuotationData, fi
   const W = 210, M = 11, R = W - M, printable = W - 2 * M
   let y = 13
   const calc = computeQuotation(data)
+  const structured = calc.structured
+  const interstate = calc.interstate
   const money = (v: number) => `INR ${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   const plain = (v: unknown) => String(v ?? '').replace(/\r/g, '').replace(/\u20b9/g, 'INR ').trim() || '—'
   const rule = () => { pdf.setDrawColor(180); pdf.line(M, y, R, y); y += 3 }
@@ -42,107 +45,101 @@ export async function downloadSalesQuotationTextPdf(data: SalesQuotationData, fi
   // Compact original document hierarchy: company, quotation identification,
   // parties, order metadata, item table, money breakdown, terms and footer.
   // Only the logo is raster; all business text and tables remain true PDF text.
-  try {
-    const response = await fetch('/images/vithram-logo.png')
-    if (response.ok) {
-      const bytes = await response.blob()
-      const logo = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(reader.error)
-        reader.readAsDataURL(bytes)
-      })
-      pdf.addImage(logo, 'PNG', M, y - 5, 11, 11)
-    }
-  } catch { /* retain readable header if logo request fails */ }
+  await pdfSmallLogo(pdf, M, y - 5, 11, 11)
   pdf.setTextColor(23, 49, 76); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13)
-  pdf.text('SALES QUOTATION', M + 15, y)
-  pdf.setFontSize(9); pdf.text(plain(data.sq_number), R, y, { align: 'right' }); y += 5
-  pdf.setTextColor(0); pdf.setFontSize(9)
-  pdf.text(VITHRAM_COMPANY.name, M, y); y += 4
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7)
-  const companyLines = pdf.splitTextToSize(VITHRAM_COMPANY.address.replace(/\n/g, ', '), printable) as string[]
-  pdf.text(companyLines, M, y); y += companyLines.length * 3 + 2
+  pdf.text('Sales Quotation', R, y, { align: 'right' })
+  y += 5
+  pdf.setFontSize(9); pdf.text(plain(data.sq_number), R, y, { align: 'right' }); y += 4
+  pdf.setTextColor(0)
+  y += 2
   rule()
-  heading('SUPPLIER  /  BUYER  /  DELIVERY')
-  const partyColumnWidth = (printable - 8) / 3
-  const parties: Array<[string, string[]]> = [
-    ['Supplier', [data.supplier_name, data.supplier_address, data.supplier_contact_person && `Contact: ${data.supplier_contact_person}`, data.supplier_contact_no && `Phone: ${data.supplier_contact_no}`, data.supplier_email, data.supplier_gstin && `GSTIN: ${data.supplier_gstin}`].filter(Boolean)],
-    ['Buyer', [data.buyer_name, data.buyer_address, data.buyer_contact_person && `Contact: ${data.buyer_contact_person}`, data.buyer_contact_no && `Phone: ${data.buyer_contact_no}`, data.buyer_email, data.buyer_gstin && `GSTIN: ${data.buyer_gstin}`, data.buyer_place_of_supply && `Place: ${data.buyer_place_of_supply}`, data.buyer_kind_attention && `Attention: ${data.buyer_kind_attention}`].filter(Boolean)],
-    ['Delivery', [data.delivery_name, data.delivery_address, data.delivery_gstin && `GSTIN: ${data.delivery_gstin}`].filter(Boolean)],
-  ]
-  const wrapped = parties.map(([name, lines]) => ({
-    name, lines: lines.flatMap(line => pdf.splitTextToSize(plain(line), partyColumnWidth - 2) as string[]),
-  }))
-  const partyHeight = Math.max(...wrapped.map(p => p.lines.length), 2) * 3.2 + 7
-  ensure(partyHeight)
-  wrapped.forEach((p, i) => {
-    const x = M + i * (partyColumnWidth + 4)
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.text(p.name, x, y)
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7)
-    pdf.text(p.lines, x, y + 4)
-  })
-  y += partyHeight; rule()
-  heading('QUOTATION DETAILS')
-  const details = [
-    [`SQ Date: ${plain(data.sq_date)}`, `Amendment: ${plain(data.amendment || '0')}`],
-    [`Enquiry No: ${plain(data.enquiry_no)}`, `Enquiry Date: ${plain(data.enquiry_date)}`],
-    [`Delivery Date: ${plain(data.delivery_date)}`, `Payment Terms: ${plain(data.payment_terms)}`],
-  ]
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.6)
-  for (const [l, r] of details) {
-    ensure(4); pdf.text(pdf.splitTextToSize(l, 90)[0], M + 1, y)
-    pdf.text(pdf.splitTextToSize(r, 90)[0], M + 98, y); y += 4
-  }
-  y += 1
-  heading('LINE ITEMS')
-  const structured = calc.structured
-  const interstate = calc.interstate
+  // Follow the saved SalesQuotationSheet preview: parties first, then SQ Details.
+  y = pdfThreeColumnParties(pdf, [
+    { title: 'Supplier Details', values: [data.supplier_name, data.supplier_address, data.supplier_contact_person && `Contact: ${data.supplier_contact_person}`, data.supplier_contact_no && `Phone: ${data.supplier_contact_no}`, data.supplier_email, data.supplier_gstin && `GSTIN: ${data.supplier_gstin}`] },
+    { title: 'Buyer Details', values: [data.buyer_name, data.buyer_address, data.buyer_contact_person && `Contact: ${data.buyer_contact_person}`, data.buyer_contact_no && `Phone: ${data.buyer_contact_no}`, data.buyer_email, data.buyer_gstin && `GSTIN: ${data.buyer_gstin}`, data.buyer_place_of_supply && `Place: ${data.buyer_place_of_supply}`, data.buyer_kind_attention && `Kind Attention: ${data.buyer_kind_attention}`] },
+    { title: 'Delivery Location', values: [data.delivery_name, data.delivery_address, data.delivery_gstin && `GSTIN: ${data.delivery_gstin}`] },
+  ], y, { left: M, right: R })
+  heading('SQ Details')
+  y = pdfTwoColumnDetails(pdf, [
+    ['SQ Number', data.sq_number], ['SQ Date', data.sq_date],
+    ['Delivery/dispatch Date', data.delivery_date], ['Amendment', data.amendment || '0'],
+    ['Enquiry No', data.enquiry_no], ['Enquiry Date', data.enquiry_date],
+    ['No of Items', data.no_of_items], ['Total Amount', data.total_amount],
+    ...(structured ? [
+      ['Tax Type', data.tax_type], ['Discount Type', data.discount_type],
+      ...(data.discount_type ? [
+        [data.discount_type === 'percentage' ? 'Discount (%)' : 'Discount Amount', data.discount_value],
+        ['Discount Applied', money(calc.discountAmount)],
+      ] as [string, unknown][] : []),
+    ] as [string, unknown][] : []),
+  ], y, { left: M, right: R })
   const rows = data.rows.map((row, index) => ({ row, totals: calc.rows[index] })).filter(({ row }) => !isBlankRow(row))
-  const head = [['#', 'Description / Item', 'HSN', 'Delivery', 'Qty', 'UOM', 'Rate', structured ? 'After Disc.' : 'Amount', interstate ? 'IGST' : 'GST', 'Total']]
+  const head = [[
+    '#', 'Description', 'HSN/SAC Code', 'Delivery Date', 'Quantity', 'Unit', 'Rate',
+    structured ? 'Amount' : 'Taxable Amount',
+    ...(interstate ? ['IGST'] : ['CGST', 'SGST']), 'Total',
+  ]]
   const body = rows.map(({ row, totals }, index) => [
-    String(index + 1), [row.description, row.item_id && `ID: ${row.item_id}`, row.comments].filter(Boolean).join('\n'), plain(row.hsn_code), plain(row.delivery_date),
-    plain(row.quantity), plain(row.unit), plain(row.rate),
-    (structured ? totals.afterDiscount : totals.taxable).toFixed(2),
-    (interstate ? totals.igstAmount : totals.cgstAmount + totals.sgstAmount).toFixed(2), totals.total.toFixed(2),
+    String(index + 1), [row.description, row.item_id && `Item ID: ${row.item_id}`, row.comments && `Comments: ${row.comments}`].filter(Boolean).join('\n'),
+    plain(row.hsn_code), plain(row.delivery_date), plain(row.quantity), plain(row.unit), plain(row.rate),
+    `${totals.taxable.toFixed(2)}${structured && totals.discountShare > 0 ? `\nLess disc: ${totals.discountShare.toFixed(2)}\nTaxable: ${totals.afterDiscount.toFixed(2)}` : ''}`,
+    ...(interstate ? [`${row.igst_rate || 0}%\n${totals.igstAmount.toFixed(2)}`] : [
+      `${row.cgst_rate || 0}%\n${totals.cgstAmount.toFixed(2)}`,
+      `${row.sgst_rate || 0}%\n${totals.sgstAmount.toFixed(2)}`,
+    ]), totals.total.toFixed(2),
   ])
   autoTable(pdf, {
     startY: y, head, body,
+    showHead: 'everyPage',
     margin: { left: M, right: M, top: 13, bottom: 13 },
-    styles: { font: 'helvetica', fontSize: 6.7, cellPadding: 1.4, overflow: 'linebreak', valign: 'middle', lineWidth: .1, lineColor: [175, 185, 197] },
+    styles: { font: 'helvetica', fontSize: interstate ? 6.2 : 6, cellPadding: 1.2, overflow: 'linebreak', valign: 'middle', lineWidth: .1, lineColor: [175, 185, 197] },
     headStyles: { fillColor: [230, 238, 248], textColor: [28, 45, 67], fontStyle: 'bold' },
-    columnStyles: { 0: { cellWidth: 7 }, 1: { cellWidth: 50 }, 2: { cellWidth: 15 }, 3: { cellWidth: 19 }, 4: { cellWidth: 12 }, 5: { cellWidth: 12 }, 6: { cellWidth: 18 }, 7: { cellWidth: 20 }, 8: { cellWidth: 17 }, 9: { cellWidth: 18 } },
+    columnStyles: interstate ? { 0: {cellWidth:7}, 1:{cellWidth:47}, 2:{cellWidth:17}, 3:{cellWidth:20}, 4:{cellWidth:13}, 5:{cellWidth:11}, 6:{cellWidth:15}, 7:{cellWidth:22}, 8:{cellWidth:21}, 9:{cellWidth:15} } : { 0:{cellWidth:7}, 1:{cellWidth:42}, 2:{cellWidth:16}, 3:{cellWidth:19}, 4:{cellWidth:12}, 5:{cellWidth:10}, 6:{cellWidth:14}, 7:{cellWidth:20}, 8:{cellWidth:17}, 9:{cellWidth:17}, 10:{cellWidth:14} },
     theme: 'grid',
   })
   y = ((pdf as typeof pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 5
-  heading('AMOUNTS')
-  const amounts: Array<[string, number]> = [
-    ['Subtotal', calc.subtotal],
-    ['Quotation Discount', -calc.discountAmount],
+  // The preview combines amount in words on the left and taxes/totals on the right.
+  const amountRows: [string, unknown][] = [
+    ['CGST', money(calc.cgstTotal)], ['SGST', money(calc.sgstTotal)],
+    ['IGST', money(calc.igstTotal)], ['Cess', money(calc.cessTotal)],
+    [structured ? 'Product/Component Subtotal' : 'Total (before Tax)', money(calc.subtotal)],
+    ['Discount', money(-calc.discountAmount)],
   ]
-  if (structured) amounts.push(['Taxable After Discount', calc.taxableAfterDiscount])
-  if (structured && calc.packing.amount) amounts.push(['Packing Charges', calc.packing.amount])
-  if (structured && calc.freight.amount) amounts.push(['Freight Charges', calc.freight.amount])
-  amounts.push(['CGST', calc.cgstTotal], ['SGST', calc.sgstTotal], ['IGST', calc.igstTotal], ['Cess', calc.cessTotal])
-  if (calc.roundOffMode !== 'none') amounts.push(['Round Off', calc.roundOffAdjustment])
-  amounts.push(['Grand Total', calc.grandTotal])
-  for (const [label, value] of amounts) {
-    // Don't waste space on empty tax rows, but always show discount and Grand Total.
-    if (value === 0 && !['Quotation Discount', 'Grand Total'].includes(label)) continue
-    ensure(4)
-    pdf.setFont('helvetica', label === 'Grand Total' ? 'bold' : 'normal'); pdf.setFontSize(label === 'Grand Total' ? 9 : 7.6)
-    pdf.text(label, M + 2, y); pdf.text(money(value), R - 2, y, { align: 'right' }); y += label === 'Grand Total' ? 5 : 4
-  }
-  y += 1
-  paragraph('SQ Amount (words)', structured ? calc.words.total : data.sq_amount_words, printable, 7.3)
+  if (structured) amountRows.push(
+    ['Taxable Amount After Discount', money(calc.taxableAfterDiscount)],
+    ['Packing Charges', money(calc.packing.amount)],
+    ['Freight Charges', money(calc.freight.amount)],
+    ['Total Taxable Amount', money(calc.totalTaxable)],
+  )
+  amountRows.push(
+    ['Total Tax', money(calc.cgstTotal + calc.sgstTotal + calc.igstTotal + calc.cessTotal)],
+    ['Total (after Tax)', money(calc.grandTotalBeforeRoundOff)],
+  )
+  if (structured && calc.roundOffMode !== 'none') amountRows.push(['Round Off', money(calc.roundOffAdjustment)])
+  amountRows.push(['Grand Total', money(calc.grandTotal)])
+  y = pdfSideBySideSummary(pdf, y, [
+    ['SQ Amount', structured ? calc.words.total : data.sq_amount_words],
+    ['CGST (words)', structured ? calc.words.cgst : data.cgst_words],
+    ['SGST (words)', structured ? calc.words.sgst : data.sgst_words],
+  ], amountRows, { left: M, right: R })
   if (data.transit_insurance) paragraph('Transit Insurance', data.transit_insurance)
   if (data.comments) paragraph('Comments', data.comments)
-  if (data.payment_terms_footer) paragraph('Payment Terms', data.payment_terms_footer)
-  if (data.terms_and_conditions) paragraph('Terms and Conditions', data.terms_and_conditions)
   if (data.attachments?.length) paragraph('Attachments', data.attachments.map(a => a.name).join(', '))
-  heading('BANK DETAILS')
-  paragraph('Bank', `${VITHRAM_BANK.bank_name} | Account: ${VITHRAM_BANK.ac_name} | No: ${VITHRAM_BANK.ac_number} | Branch: ${VITHRAM_BANK.branch}`)
-  paragraph('IFSC / MICR / SWIFT', `${VITHRAM_BANK.ifsc_code} / ${VITHRAM_BANK.micr_code} / ${VITHRAM_BANK.swift_code}`)
-  ensure(10); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.text('For Vithram India', R, y + 3, { align: 'right' })
+  ensure(7)
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8)
+  pdf.text('For Vithram India', R, y + 2, { align: 'right' }); y += 6
+  paragraph('Payment Terms', data.payment_terms_footer || data.payment_terms)
+  if (data.terms_and_conditions) paragraph('Terms And Conditions', data.terms_and_conditions)
+  heading('Bank Details')
+  paragraph('Bank Name', VITHRAM_BANK.bank_name)
+  paragraph('A/C Name', VITHRAM_BANK.ac_name)
+  paragraph('A/C Number', VITHRAM_BANK.ac_number)
+  paragraph('Branch', VITHRAM_BANK.branch)
+  paragraph('IFSC Code', VITHRAM_BANK.ifsc_code)
+  paragraph('MICR', VITHRAM_BANK.micr_code)
+  paragraph('SWIFT Code', VITHRAM_BANK.swift_code)
+  ensure(8)
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8)
+  pdf.text('Authorised Signatory', R, y + 3, { align: 'right' })
   pdf.save(filename)
 }

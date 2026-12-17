@@ -1,6 +1,7 @@
 'use client'
 
 import { VITHRAM_COMPANY, VITHRAM_BANK } from '@/lib/constants/vithram-company'
+import { pdfThreeColumnParties, pdfTwoColumnDetails, pdfBankAndSignatory, pdfSideBySideSummary } from '@/lib/document-pdf-layout'
 
 /** Compact, searchable PDF drawn from the SELECTED saved Invoice snapshot (including old amendments). */
 export async function downloadInvoiceTextPdf(invoice: Record<string, any>, filename: string): Promise<void> {
@@ -62,38 +63,45 @@ export async function downloadInvoiceTextPdf(invoice: Record<string, any>, filen
     } catch { /* text-only fallback if image can't load */ }
   }
 
-  await graphic('/images/vithram-logo.png', left, y - 5, 11, 10)
+  await graphic('/images/vithram-logo.png', right - 14, y - 5, 11, 10)
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.setTextColor(25, 46, 77)
-  pdf.text('TAX INVOICE', left + 15, y)
-  pdf.setFontSize(8.3); pdf.text(plain(invoice.invoice_number), right, y, {align: 'right'})
-  pdf.setTextColor(0); y += 6
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.3); pdf.text(VITHRAM_COMPANY.name, left, y); y += 4
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(7)
-  const addresses = pdf.splitTextToSize(VITHRAM_COMPANY.address.replace(/\n/g, ', '), width) as string[]
-  pdf.text(addresses, left, y); y += addresses.length * 3 + 3
+  pdf.text('Invoice', left, y)
+  pdf.setTextColor(0); y += 8
 
-  section('INVOICE & CUSTOMER DETAILS')
-  text('Invoice Number', invoice.invoice_number)
-  text('Amendment', invoice.amendment_number ?? 0)
-  text('Invoice Date', date(invoice.invoice_date))
-  text('Customer', snap.customer_name || invoice.customer_name)
-  text('Bill To', snap.billing_address)
-  text('Ship To', snap.shipping_address || snap.billing_address)
-  text('Customer GSTIN', snap.gst_number)
-  text('OC Number', invoice.oc_number)
-  text('Customer PO Number', snap.customer_po_number)
-  text('Customer PO Date', date(snap.po_date))
-
-  section('ITEMS')
+  // Matches InvoiceDocument: parties, Invoice Details, Logistics, then the item table.
+  y = pdfThreeColumnParties(pdf, [
+    { title: 'Invoice From', values: [VITHRAM_COMPANY.name, VITHRAM_COMPANY.address, 'Contact Person: V Support Vithram', 'Email: vsupport@vithram.com', `GSTIN: ${VITHRAM_COMPANY.gstin}`, 'Contact No: 9788747541'] },
+    { title: 'Invoice To', values: [snap.customer_name || invoice.customer_name, snap.billing_address, [snap.state, snap.pincode].filter(Boolean).join(' - '), snap.country, snap.email && `Email: ${snap.email}`, snap.mobile_number && `Contact No: ${snap.mobile_number}`, `GSTIN: ${snap.gst_number || ''}`, snap.pan_number && `PAN: ${snap.pan_number}`] },
+    { title: 'Shipped To', values: [snap.shipping_address || snap.billing_address, [snap.state, snap.pincode].filter(Boolean).join(' - '), snap.country, `GSTIN: ${snap.gst_number || ''}`] },
+  ], y, { left, right })
+  section('Invoice Details')
+  y = pdfTwoColumnDetails(pdf, [
+    ['Invoice Number', invoice.invoice_number], ['Invoice Date', date(invoice.invoice_date)],
+    ['Invoice Amendment', invoice.amendment_number ?? 0], ['OC Number', invoice.oc_number],
+    ['OC Date', date(snap.oc_date)], ['PO Number', snap.customer_po_number],
+    ['PO Date', date(snap.po_date)], ['No of Items', lines.length],
+    ['Invoice Amount', amt(invoice.grand_total)], ['Transporter Name', det.transporterName],
+    ['Transit Insurance', det.transitInsurance === 'customer' ? 'Customer Scope' : det.transitInsurance === 'vithram' ? 'Vithram Scope' : det.transitInsurance],
+    ['Transporter GSTIN', det.transporterGstin], ['Vehicle Number', det.vehicleNumber],
+    ['E Way Bill No/Date', [det.eWayBillNumber, det.eWayBillDate && date(det.eWayBillDate)].filter(Boolean).join(' / ')],
+    ['No of Boxes', det.noOfBoxes], ['Gross Weight', det.grossWeight == null || String(det.grossWeight).trim() === '' ? '' : `${det.grossWeight} kg`],
+    ['Payment Date', date(det.paymentDate)],
+  ], y, { left, right })
+  // Logistic Details must precede the item table, and each value sits beside its label.
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(7.5)
+  ensure(5); pdf.text('Logistic Details', left + 1, y); y += 4
+  text('Freight Responsibility', det.freightResponsibility === 'prepaid' ? 'Prepaid' : det.freightResponsibility === 'to_pay' ? 'To Pay' : det.freightResponsibility)
+  if (String(det.dispatchLocation ?? '').trim()) text('Dispatch Location', det.dispatchLocation)
+  text('Transport Mode', det.transportMode)
   autoTable(pdf, {
     startY: y,
-    head: [['#', 'Description / Pump Sr No', 'HSN/SAC', 'Qty', 'Rate', 'Taxable', 'GST', 'Total']],
+    head: [['#', 'Description', 'HSN/SAC Code', 'Quantity', 'Rate', 'Taxable Amount', totals.interstate ? 'IGST' : 'CGST + SGST', 'Total']],
     body: lines.map((l, i) => [
       String(i + 1),
       [l.productCode, l.description, Array.isArray(l.serialNumbers) && l.serialNumbers.length ? `Pump Sr No: ${l.serialNumbers.join(', ')}` : '', l.comments && `Comments: ${l.comments}`].filter(Boolean).map(plain).join('\n'),
       plain(l.hsnCode), `${l.quantity ?? 0} ${plain(l.uom || 'Nos')}`,
       amt(l.rate), amt(l.taxableAfterDiscount),
-      amt((Number(l.cgstAmount) || 0) + (Number(l.sgstAmount) || 0) + (Number(l.igstAmount) || 0)),
+      `${totals.interstate ? Number(l.igstRate) || 0 : (Number(l.cgstRate) || 0) + (Number(l.sgstRate) || 0)}% · ${amt((Number(l.cgstAmount) || 0) + (Number(l.sgstAmount) || 0) + (Number(l.igstAmount) || 0))}`, 
       amt(l.lineTotal),
     ]),
     margin: {left, right: 210 - right, top: 14, bottom: 14},
@@ -104,45 +112,43 @@ export async function downloadInvoiceTextPdf(invoice: Record<string, any>, filen
     columnStyles: { 0:{cellWidth:7}, 1:{cellWidth:51}, 2:{cellWidth:18}, 3:{cellWidth:18}, 4:{cellWidth:20}, 5:{cellWidth:23}, 6:{cellWidth:20}, 7:{cellWidth:29} },
   })
   y = ((pdf as typeof pdf & {lastAutoTable?: {finalY:number}}).lastAutoTable?.finalY ?? y) + 6
-  section('AMOUNTS')
-  pair('Subtotal', amt(totals.subtotal))
-  pair('Discount', `- ${amt(totals.discountAmount)}`)
-  if (Number(totals.packingAmount)) pair('Packing Charges', amt(totals.packingAmount))
-  if (Number(totals.freightAmount)) pair('Freight Charges', amt(totals.freightAmount))
-  pair('Total Taxable Amount', amt(totals.totalTaxable))
-  if (Number(totals.cgstTotal)) pair('CGST', amt(totals.cgstTotal))
-  if (Number(totals.sgstTotal)) pair('SGST', amt(totals.sgstTotal))
-  if (Number(totals.igstTotal)) pair('IGST', amt(totals.igstTotal))
-  if (Number(totals.roundOffAdjustment)) pair('Round-off Adjustment', amt(totals.roundOffAdjustment))
-  pair('Grand Total', amt(invoice.grand_total))
-  if (Number(totals.advanceApplied)) pair('Advance Paid', amt(totals.advanceApplied))
-  if (totals.amountPayable != null) pair('Amount Payable', amt(totals.amountPayable))
-  text('Invoice Amount in Words', typeof totals.words === 'string' ? totals.words : totals.words?.total)
-  section('LOGISTIC DETAILS')
-  text('Freight Responsibility', det.freightResponsibility === 'prepaid' ? 'Prepaid' : det.freightResponsibility === 'to_pay' ? 'To Pay' : det.freightResponsibility)
-  if (String(det.dispatchLocation ?? '').trim()) text('Dispatch Location', det.dispatchLocation)
-  text('Transport Mode', det.transportMode)
-  text('Transporter', det.transporterName)
-  text('Vehicle Number', det.vehicleNumber)
-  text('E Way Bill No / Date', [det.eWayBillNumber, det.eWayBillDate && date(det.eWayBillDate)].filter(Boolean).join(' / '))
-  text('No of Boxes', det.noOfBoxes)
-  text('Gross Weight (kg)', det.grossWeight)
-  text('Transit Insurance', det.transitInsurance === 'customer' ? 'Customer Scope' : det.transitInsurance === 'vithram' ? 'Vithram Scope' : det.transitInsurance)
+  // Amount in words at left, complete financial calculation at right, like InvoiceDocument.
+  const invoiceRight: [string, unknown][] = [
+    ['Product/Component Subtotal', amt(totals.subtotal)],
+    ['Discount', `- ${amt(totals.discountAmount)}`],
+    ['Packing Charges', amt(totals.packingAmount)],
+    ['Freight Charges', amt(totals.freightAmount)],
+    ['Total Taxable Amount', amt(totals.totalTaxable)],
+    ...(totals.interstate ? [['IGST', amt(totals.igstTotal)]] as [string, unknown][] : [
+      ['CGST', amt(totals.cgstTotal)], ['SGST', amt(totals.sgstTotal)],
+    ] as [string, unknown][]),
+  ]
+  for (const prefix of ['packing', 'freight'] as const) {
+    const tax = Number(totals[`${prefix}CgstAmount`] || 0) + Number(totals[`${prefix}SgstAmount`] || 0) + Number(totals[`${prefix}IgstAmount`] || 0)
+    if (tax > 0) {
+      const rate = totals.interstate ? Number(totals[`${prefix}IgstRate`] || 0)
+        : Number(totals[`${prefix}CgstRate`] || 0) + Number(totals[`${prefix}SgstRate`] || 0)
+      invoiceRight.push([`${prefix === 'packing' ? 'Packing' : 'Freight'} Charges Tax (${rate}%)`, amt(tax)])
+    }
+  }
+  const adjustment = Number(totals.roundOffAdjustment || 0)
+  invoiceRight.push(
+    ['Grand Total Before Round Off', amt(totals.grandTotalBeforeRoundOff ?? Number(invoice.grand_total ?? 0) - adjustment)],
+    ['Round-off Adjustment', `${adjustment > 0 ? '+' : adjustment < 0 ? '-' : ''}${amt(Math.abs(adjustment))}`],
+    ['Grand Total', amt(invoice.grand_total)],
+  )
+  const advance = Number(totals.advanceApplied || 0)
+  if (advance > 0 || totals.amountPayable != null) invoiceRight.push(
+    ['Advance Paid', `- ${amt(advance)}`],
+    ['Amount Payable', amt(totals.amountPayable ?? Number(invoice.grand_total || 0) - advance)],
+  )
+  y = pdfSideBySideSummary(pdf, y, [
+    ['Invoice Amount', typeof totals.words === 'string' ? totals.words : totals.words?.total],
+  ], invoiceRight, { left, right })
   section('PAYMENT TERMS')
   text('Payment Terms', snap.payment_terms)
-  text('Terms and Conditions', 'This is a computer generated document')
-
-  // Bank details and authorised signature must not be split across pages.
-  ensure(40)
-  section('BANK DETAILS & AUTHORISED SIGNATORY')
-  text('Bank', `${VITHRAM_BANK.bank_name} | ${VITHRAM_BANK.ac_name}`)
-  text('Account Number', VITHRAM_BANK.ac_number)
-  text('Branch / IFSC', `${VITHRAM_BANK.branch} / ${VITHRAM_BANK.ifsc_code}`)
-  text('MICR / SWIFT', `${VITHRAM_BANK.micr_code} / ${VITHRAM_BANK.swift_code}`)
-  const footerY = y
-  await graphic('/images/vithram-stamp.png', right - 31, footerY - 15, 15, 15)
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.7)
-  pdf.text('For Vithram India', right, footerY - 15, {align:'right'})
-  pdf.text('Authorised Signatory', right, footerY + 3, {align:'right'})
+  section('TERMS AND CONDITIONS')
+  text('Terms And Conditions', 'This is a computer generated document')
+  y = await pdfBankAndSignatory(pdf, y + 2, VITHRAM_BANK, { left, right })
   pdf.save(filename)
 }
